@@ -41,12 +41,8 @@ Errors:    1
 
 ## Downloads
 
-For now, compiled binaries are available as build artifacts from the `build` workflow:
-
-https://github.com/t-richards/medialint/actions/workflows/build.yml
-
-Select the most recent run at the top of the list, then scroll down to the "artifacts" section. In the future, we may choose to promote these build artifacts as a proper release.
+Not available for now. Please build from source.
 
 ## License
 
-Copyright (c) 2024 Tom Richards. All rights reserved.
+Copyright (c) 2026 Tom Richards. All rights reserved.

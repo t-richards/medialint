@@ -22,14 +22,7 @@ jobs:
           sudo apt-get install -y libavcodec-dev libavformat-dev libavutil-dev libglib2.0-dev clang-tools
 
       - name: Build with scan-build
-        run: scan-build make dist
-
-      - name: Upload binary
-        uses: actions/upload-artifact@v7
-        with:
-          name: medialint-linux-x86_64
-          path: bin/medialint
-          retention-days: 14
+        run: scan-build --use-cc=clang make dist
 
   macos:
     name: macOS
@@ -47,13 +40,6 @@ jobs:
       - name: Build
         run: make dist
 
-      - name: Upload binary
-        uses: actions/upload-artifact@v7
-        with:
-          name: medialint-macos-arm64
-          path: bin/medialint
-          retention-days: 14
-
   windows:
     name: Windows
     runs-on: windows-latest
@@ -70,7 +56,7 @@ jobs:
           msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang
             mingw-w64-ucrt-x86_64-ffmpeg
             mingw-w64-ucrt-x86_64-glib2
             mingw-w64-ucrt-x86_64-pkg-config
@@ -78,14 +64,4 @@ jobs:
 
       - name: Build
         shell: msys2 {0}
-        run: |
-          make
-          strip bin/medialint.exe
-          ldd bin/medialint.exe | grep '/ucrt64/' | awk '{print $3}' | xargs -I{} cp {} bin/
-
-      - name: Upload binary
-        uses: actions/upload-artifact@v7
-        with:
-          name: medialint-windows-x86_64
-          path: bin/
-          retention-days: 14
+        run: make

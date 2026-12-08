@@ -31,6 +31,10 @@ typedef struct
     int subtitle_count;
     int pgs_subtitle_count;
     bool has_english_subtitle;
+
+    // Any track (audio or subtitle)
+    bool has_english_audio;
+    const char *first_foreign_lang; // first known non-English language tag; NULL if none
 } MediaSummary;
 
 static const char *stream_language(AVStream *stream)
@@ -42,6 +46,21 @@ static const char *stream_language(AVStream *stream)
 static bool is_english(const char *lang)
 {
     return lang && (strcmp(lang, "eng") == 0 || strcmp(lang, "en") == 0);
+}
+
+// A language tag that actually identifies a language (i.e. not missing or "und").
+static bool is_known_language(const char *lang)
+{
+    return lang && lang[0] != '\0' && strcmp(lang, "und") != 0;
+}
+
+// Record a track's language for the cross-stream English presence check.
+static void note_language(MediaSummary *summary, const char *lang)
+{
+    if (is_known_language(lang) && !is_english(lang) && summary->first_foreign_lang == NULL)
+    {
+        summary->first_foreign_lang = lang;
+    }
 }
 
 // Single pass over all streams. Video lints fire immediately (no cross-stream
@@ -97,6 +116,13 @@ static void probe_streams(AVFormatContext *ctx, MediaSummary *summary, const cha
                 summary->first_audio_lang = stream_language(stream);
             }
             summary->audio_count++;
+
+            const char *lang = stream_language(stream);
+            if (is_english(lang))
+            {
+                summary->has_english_audio = true;
+            }
+            note_language(summary, lang);
         }
         else if (codecpar->codec_type == AVMEDIA_TYPE_SUBTITLE)
         {
@@ -112,6 +138,7 @@ static void probe_streams(AVFormatContext *ctx, MediaSummary *summary, const cha
             {
                 summary->has_english_subtitle = true;
             }
+            note_language(summary, lang);
 
             // Check that default subtitles are english.
             if (stream->disposition & AV_DISPOSITION_DEFAULT)
@@ -120,7 +147,7 @@ static void probe_streams(AVFormatContext *ctx, MediaSummary *summary, const cha
                 {
                     char msg[128] = {0};
                     snprintf(msg, sizeof(msg), "%s [track %d, %s].", "default", i, lang ? lang : "unknown");
-                    reporting_context_add(state->reporting_context, path, CLASS_SUBTITLES_LANGUAGE, msg);
+                    reporting_context_add(state->reporting_context, path, CLASS_LANGUAGE_DEFAULT_SUBTITLE, msg);
                 }
             }
         }
@@ -133,8 +160,7 @@ static void probe_streams(AVFormatContext *ctx, MediaSummary *summary, const cha
 static void lint_audio_language(const MediaSummary *summary, const char *path, LinterState *state)
 {
     const char *lang = summary->first_audio_lang;
-    bool is_known = lang && strcmp(lang, "und") != 0;
-    if (!is_known || is_english(lang))
+    if (!is_known_language(lang) || is_english(lang))
         return;
 
     bool exempt = summary->audio_count == 1 && summary->has_english_subtitle;
@@ -142,8 +168,21 @@ static void lint_audio_language(const MediaSummary *summary, const char *path, L
     {
         char msg[128] = {0};
         snprintf(msg, sizeof(msg), "first audio track is not English [track %d, %s].", summary->first_audio_idx, lang);
-        reporting_context_add(state->reporting_context, path, CLASS_AUDIO_LANGUAGE, msg);
+        reporting_context_add(state->reporting_context, path, CLASS_LANGUAGE_FIRST_AUDIO, msg);
     }
+}
+
+// Flags files where no audio or subtitle track is tagged English, but at least one track is
+// tagged with some other known language. Files with only missing/"und" tags are not flagged,
+// since untagged tracks are common in English releases and tell us nothing.
+static void lint_no_english(const MediaSummary *summary, const char *path, LinterState *state)
+{
+    if (summary->has_english_audio || summary->has_english_subtitle || summary->first_foreign_lang == NULL)
+        return;
+
+    char msg[128] = {0};
+    snprintf(msg, sizeof(msg), "No English audio or subtitle tracks [found %s].", summary->first_foreign_lang);
+    reporting_context_add(state->reporting_context, path, CLASS_LANGUAGE_NO_ENGLISH, msg);
 }
 
 static void lint_subtitle_presence(const MediaSummary *summary, const char *path, LinterState *state)
@@ -237,6 +276,7 @@ void lint_media_file(char *file_path, LinterState *state)
     probe_streams(ifmt_ctx, &summary, file_path, state);
 
     lint_audio_language(&summary, file_path, state);
+    lint_no_english(&summary, file_path, state);
     lint_subtitle_presence(&summary, file_path, state);
     lint_subtitle_format(&summary, file_path, state);
 

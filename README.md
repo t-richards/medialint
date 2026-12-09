@@ -39,10 +39,6 @@ Errors:    1
 
 ```
 
-## Downloads
-
-Not available for now. Please build from source.
-
 ## License
 
 Copyright (c) 2026 Tom Richards. All rights reserved.
